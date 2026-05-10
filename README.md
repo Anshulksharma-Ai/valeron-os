@@ -1,5 +1,6 @@
 # VALERON OS
 
+
 > Your Autonomous AI Workforce.
 
 
@@ -11,12 +12,14 @@ Designed for the AI Agent Olympics Hackathon — Milan AI Week 2026, the platfor
 
 ---
 
-Founder
+# Founder
 
-Anshul Kumar Sharma
+## Anshul Kumar Sharma
 
-Brand: Valeron Group
+Brand: Valeron Group 
+
 Instagram: @anshulksharma.lux
+
 Email: valerongroupindia@gmail.com
 
 
@@ -24,7 +27,7 @@ Email: valerongroupindia@gmail.com
 
 Vision
 
-VALERON OS is not another chatbot.
+> VALERON OS is not another chatbot.
 
 It is a multi-agent enterprise AI operating system designed to function like a team of autonomous AI employees.
 
