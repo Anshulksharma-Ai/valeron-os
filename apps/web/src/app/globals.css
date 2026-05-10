@@ -1,0 +1,161 @@
+/* ═══════════════════════════════════════════════════════════════
+FILE: apps/web/src/app/globals.css
+PURPOSE: Global foundation styles (Charter II, IX)
+PRINCIPLE: Dark-first. Glassmorphism. Luxury minimal.
+═══════════════════════════════════════════════════════════════ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ─── Root tokens & color-scheme ───────────────────────────── */
+:root {
+color-scheme: dark;
+
+/* CSS variables mirror Tailwind tokens for dynamic use */
+--valeron-obsidian: #0a0a0f;
+--valeron-onyx: #14141c;
+--valeron-graphite: #1f1f2e;
+--valeron-platinum: #e5e5ec;
+--valeron-silver: #94949f;
+--valeron-gold: #d4af37;
+--valeron-violet: #7c3aed;
+--valeron-cyan: #06b6d4;
+--valeron-emerald: #10b981;
+--valeron-rose: #f43f5e;
+--valeron-amber: #f59e0b;
+}
+
+/* ─── Base layer ───────────────────────────────────────────── */
+@layer base {
+
+{
+@apply border-white/[0.06];
+}
+html {
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+text-rendering: optimizeLegibility;
+scroll-behavior: smooth;
+}
+
+body {
+@apply bg-valeron-obsidian text-valeron-platinum font-sans antialiased;
+background-image:
+radial-gradient(at 20% 0%, rgba(124, 58, 237, 0.08) 0px, transparent 50%),
+radial-gradient(at 80% 100%, rgba(6, 182, 212, 0.06) 0px, transparent 50%);
+background-attachment: fixed;
+min-height: 100vh;
+}
+
+/* Charter II §2: heading typography */
+h1, h2, h3, h4 {
+@apply font-heading tracking-luxe text-valeron-platinum;
+}
+
+h1 { @apply text-5xl md:text-7xl font-black leading-[1.05]; }
+h2 { @apply text-3xl md:text-5xl font-bold leading-tight; }
+h3 { @apply text-2xl md:text-3xl font-bold; }
+h4 { @apply text-lg md:text-xl font-semibold; }
+
+p { @apply text-valeron-silver leading-relaxed; }
+
+/* Selection */
+::selection {
+@apply bg-valeron-violet/40 text-valeron-platinum;
+}
+
+/* Charter IX §14: focus rings (a11y) */
+:focus-visible {
+@apply outline-none ring-2 ring-valeron-violet/60 ring-offset-2 ring-offset-valeron-obsidian rounded-sm;
+}
+
+/* Scrollbar — luxury minimal */
+::-webkit-scrollbar {
+width: 10px;
+height: 10px;
+}
+::-webkit-scrollbar-track {
+background: transparent;
+}
+::-webkit-scrollbar-thumb {
+@apply bg-white/[0.06] rounded-full;
+border: 2px solid transparent;
+background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+@apply bg-white/[0.12];
+}
+}
+
+/* ─── Component layer (Charter IX §3, glass surfaces) ────── */
+@layer components {
+.glass-1 {
+@apply bg-white/[0.03] backdrop-blur-md border border-white/[0.06];
+}
+.glass-2 {
+@apply bg-white/[0.05] backdrop-blur-lg border border-white/[0.08];
+}
+.glass-3 {
+@apply bg-white/[0.07] backdrop-blur-xl border border-white/[0.10];
+}
+
+/* Hairline divider used in cards/sections */
+.hairline {
+@apply h-px w-full bg-gradient-to-r from-transparent via-white/[0.10] to-transparent;
+}
+
+/* Reusable shimmer (Charter VIII §7 skeletons) */
+.shimmer {
+background: linear-gradient(
+90deg,
+rgba(255, 255, 255, 0.02) 0%,
+rgba(255, 255, 255, 0.06) 50%,
+rgba(255, 255, 255, 0.02) 100%
+);
+background-size: 200% 100%;
+animation: shimmer 2s linear infinite;
+}
+
+/* Text-gradient utilities */
+.text-gradient-aurora {
+@apply bg-gradient-aurora bg-clip-text text-transparent;
+background-size: 200% 200%;
+animation: aurora-shift 12s ease-in-out infinite;
+}
+
+.text-gradient-luxe {
+@apply bg-gradient-luxe bg-clip-text text-transparent;
+}
+
+/* Noise overlay for cinematic feel */
+.noise-overlay::after {
+content: "";
+position: absolute;
+inset: 0;
+pointer-events: none;
+opacity: 0.025;
+background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' /%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+mix-blend-mode: overlay;
+}
+}
+
+/* ─── Utility layer ─────────────────────────────────────── */
+@layer utilities {
+.container-luxe {
+@apply mx-auto w-full max-w-7xl px-6 md:px-8;
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Charter VIII §10: respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+*, *::before, *::after {
+animation-duration: 0.01ms !important;
+animation-iteration-count: 1 !important;
+transition-duration: 0.01ms !important;
+scroll-behavior: auto !important;
+}
+}
+                }
