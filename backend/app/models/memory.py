@@ -1,117 +1,76 @@
 """
-VALERON OS — Decision, Reasoning, Violation & Approval Models
+VALERON OS — Memory & Vector Models
 Phase 4: Backend + AI Orchestration Systems
 
-Enterprise-grade decision audit trail with explainable AI reasoning,
-constitutional governance, and human-in-the-loop approval support.
+Long-term memory store with pgvector embeddings, contextual retrieval,
+RAG support, and comprehensive audit logging.
 """
 
 import enum
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import List, Optional
 
-from sqlalchemy import (
-    Boolean,
-    DateTime,
-    Float,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    Index,
-)
+from sqlalchemy import DateTime, Float, ForeignKey, Integer, String, Text, Index
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from pgvector.sqlalchemy import Vector
 
-from app.models.base import (
-    Base,
-    UUIDMixin,
-    TimestampMixin,
-    SerialisationMixin,
-)
+from app.models.base import Base, UUIDMixin, TimestampMixin, SerialisationMixin
 
 
 # --------------------------------------------------------------------------- #
 # Enums
 # --------------------------------------------------------------------------- #
-class DecisionType(str, enum.Enum):
-    APPROVAL = "approval"
-    DENIAL = "denial"
-    ESCALATION = "escalation"
-    DELEGATION = "delegation"
-    MODIFICATION = "modification"
-    VALIDATION = "validation"
+class MemoryType(str, enum.Enum):
+    EPISODIC = "episodic"
+    SEMANTIC = "semantic"
+    PROCEDURAL = "procedural"
+    CONTEXTUAL = "contextual"
+    VECTOR = "vector"
 
 
-class DecisionOutcome(str, enum.Enum):
-    EXECUTED = "executed"
-    REJECTED = "rejected"
-    PENDING = "pending"
-    OVERRIDDEN = "overridden"
-    EXPIRED = "expired"
+class MemoryStrength(str, enum.Enum):
+    STRONG = "strong"
+    MODERATE = "moderate"
+    WEAK = "weak"
+    FADING = "fading"
 
 
-class DecisionPriority(str, enum.Enum):
-    CRITICAL = "critical"
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-
-
-class ViolationSeverity(str, enum.Enum):
-    CRITICAL = "critical"
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
-
-
-class ApprovalStatus(str, enum.Enum):
-    PENDING = "pending"
-    APPROVED = "approved"
-    DENIED = "denied"
-    EXPIRED = "expired"
+class AssociationType(str, enum.Enum):
+    RELATED = "related"
+    CAUSED_BY = "caused_by"
+    SUPPORTS = "supports"
+    CONTRADICTS = "contradicts"
+    PRECEDES = "precedes"
 
 
 # --------------------------------------------------------------------------- #
-# Decision Log
+# MemorySnapshot
 # --------------------------------------------------------------------------- #
-class DecisionLog(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
-    __tablename__ = "decision_log"
+class MemorySnapshot(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
+    __tablename__ = "memory_snapshot"
 
-    __table_args__ = (
-        Index(
-            "ix_decision_outcome_priority",
-            "outcome",
-            "priority",
-        ),
-    )
-
-    # ------------------------------------------------------------------ #
-    # Who made the decision
-    # ------------------------------------------------------------------ #
     agent_id: Mapped[Optional[str]] = mapped_column(
         String,
         ForeignKey("agent.id", ondelete="SET NULL"),
+        index=True,
         nullable=True,
-        index=True,
     )
 
-    # ------------------------------------------------------------------ #
-    # Core Decision Attributes
-    # ------------------------------------------------------------------ #
-    decision_type: Mapped[DecisionType] = mapped_column(
+    workflow_instance_id: Mapped[Optional[str]] = mapped_column(
+        String,
+        ForeignKey("workflow_instance.id", ondelete="SET NULL"),
+        index=True,
+        nullable=True,
+    )
+
+    memory_type: Mapped[MemoryType] = mapped_column(
         nullable=False,
         index=True,
     )
 
-    outcome: Mapped[DecisionOutcome] = mapped_column(
-        default=DecisionOutcome.PENDING,
-        nullable=False,
-        index=True,
-    )
-
-    priority: Mapped[DecisionPriority] = mapped_column(
-        default=DecisionPriority.MEDIUM,
+    strength: Mapped[MemoryStrength] = mapped_column(
+        default=MemoryStrength.MODERATE,
         nullable=False,
     )
 
@@ -120,35 +79,135 @@ class DecisionLog(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
         nullable=False,
     )
 
-    summary: Mapped[Optional[str]] = mapped_column(
+    content: Mapped[str] = mapped_column(
         Text,
-        nullable=True,
+        nullable=False,
+    )
+
+    importance_score: Mapped[float] = mapped_column(
+        Float,
+        default=0.5,
+        nullable=False,
     )
 
     confidence_score: Mapped[float] = mapped_column(
         Float,
-        default=0.0,
+        default=1.0,
         nullable=False,
     )
 
-    constitutional_compliant: Mapped[bool] = mapped_column(
-        Boolean,
-        default=True,
-        nullable=False,
+    tags: Mapped[Optional[List[str]]] = mapped_column(
+        JSONB,
+        nullable=True,
     )
 
-    override_authorized: Mapped[bool] = mapped_column(
-        Boolean,
+    metadata_: Mapped[Optional[dict]] = mapped_column(
+        "metadata",
+        JSONB,
+        nullable=True,
+    )
+
+    # Retention / archival
+    expires_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
+    is_archived: Mapped[bool] = mapped_column(
         default=False,
         nullable=False,
     )
 
-    # ------------------------------------------------------------------ #
-    # Contextual Links
-    # ------------------------------------------------------------------ #
-    related_task_id: Mapped[Optional[str]] = mapped_column(
+    # Relationships
+    vector_embedding: Mapped[Optional["VectorEmbedding"]] = relationship(
+        back_populates="memory",
+        cascade="all, delete-orphan",
+        uselist=False,
+        lazy="selectin",
+    )
+
+    context_windows: Mapped[List["ContextWindow"]] = relationship(
+        back_populates="memory",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    outgoing_associations: Mapped[List["MemoryAssociation"]] = relationship(
+        back_populates="source_memory",
+        foreign_keys="MemoryAssociation.source_memory_id",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    incoming_associations: Mapped[List["MemoryAssociation"]] = relationship(
+        back_populates="target_memory",
+        foreign_keys="MemoryAssociation.target_memory_id",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    access_logs: Mapped[List["MemoryAccessLog"]] = relationship(
+        back_populates="memory",
+        cascade="all, delete-orphan",
+        lazy="selectin",
+    )
+
+    def __repr__(self) -> str:
+        return f"<MemorySnapshot {self.title} [{self.memory_type.value}]>"
+
+
+# --------------------------------------------------------------------------- #
+# VectorEmbedding
+# --------------------------------------------------------------------------- #
+class VectorEmbedding(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
+    __tablename__ = "vector_embedding"
+
+    __table_args__ = (
+        Index(
+            "ix_vector_embedding_embedding",
+            "embedding",
+            postgresql_using="ivfflat",
+        ),
+    )
+
+    memory_id: Mapped[str] = mapped_column(
         String,
-        ForeignKey("autonomous_task.id", ondelete="SET NULL"),
+        ForeignKey("memory_snapshot.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+
+    embedding: Mapped[Vector] = mapped_column(
+        Vector(dim=768),
+        nullable=False,
+    )
+
+    model_name: Mapped[str] = mapped_column(
+        String(150),
+        default="text-embedding-004",
+        nullable=False,
+    )
+
+    # Relationships
+    memory: Mapped["MemorySnapshot"] = relationship(
+        back_populates="vector_embedding",
+        lazy="selectin",
+    )
+
+    def __repr__(self) -> str:
+        return f"<VectorEmbedding memory={self.memory_id}>"
+
+
+# --------------------------------------------------------------------------- #
+# ContextWindow
+# --------------------------------------------------------------------------- #
+class ContextWindow(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
+    __tablename__ = "context_window"
+
+    agent_id: Mapped[Optional[str]] = mapped_column(
+        String,
+        ForeignKey("agent.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
@@ -157,121 +216,74 @@ class DecisionLog(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
         String,
         ForeignKey("workflow_instance.id", ondelete="SET NULL"),
         nullable=True,
-    )
-
-    # ------------------------------------------------------------------ #
-    # Flexible Metadata
-    # ------------------------------------------------------------------ #
-    metadata_: Mapped[Optional[dict]] = mapped_column(
-        "metadata",
-        JSONB,
-        nullable=True,
-    )
-
-    # ------------------------------------------------------------------ #
-    # Relationships
-    # ------------------------------------------------------------------ #
-    agent: Mapped[Optional["Agent"]] = relationship(
-        foreign_keys=[agent_id],
-        lazy="selectin",
-    )
-
-    reasoning_traces: Mapped[List["ReasoningTrace"]] = relationship(
-        back_populates="decision",
-        cascade="all, delete-orphan",
-        lazy="selectin",
-    )
-
-    violations: Mapped[List["ConstitutionalViolation"]] = relationship(
-        back_populates="decision",
-        cascade="all, delete-orphan",
-        lazy="selectin",
-    )
-
-    approval_checkpoints: Mapped[List["ApprovalCheckpoint"]] = relationship(
-        back_populates="decision",
-        cascade="all, delete-orphan",
-        lazy="selectin",
-    )
-
-    def __repr__(self) -> str:
-        return f"<DecisionLog {self.title} [{self.outcome.value}]>"
-
-
-# --------------------------------------------------------------------------- #
-# Reasoning Trace
-# --------------------------------------------------------------------------- #
-class ReasoningTrace(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
-    __tablename__ = "reasoning_trace"
-
-    decision_id: Mapped[str] = mapped_column(
-        String,
-        ForeignKey("decision_log.id", ondelete="CASCADE"),
-        nullable=False,
         index=True,
     )
 
-    step_order: Mapped[int] = mapped_column(
+    memory_id: Mapped[Optional[str]] = mapped_column(
+        String,
+        ForeignKey("memory_snapshot.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+
+    window_size: Mapped[int] = mapped_column(
         Integer,
+        default=10,
         nullable=False,
     )
 
-    description: Mapped[str] = mapped_column(
+    token_count: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        nullable=False,
+    )
+
+    summary: Mapped[Optional[str]] = mapped_column(
         Text,
-        nullable=False,
-    )
-
-    confidence_score: Mapped[float] = mapped_column(
-        Float,
-        default=0.0,
-        nullable=False,
-    )
-
-    constitutional_rule: Mapped[Optional[str]] = mapped_column(
-        String(200),
         nullable=True,
     )
 
-    evidence_source: Mapped[Optional[str]] = mapped_column(
-        String(500),
-        nullable=True,
-    )
-
-    # ------------------------------------------------------------------ #
     # Relationships
-    # ------------------------------------------------------------------ #
-    decision: Mapped["DecisionLog"] = relationship(
-        back_populates="reasoning_traces",
+    memory: Mapped[Optional["MemorySnapshot"]] = relationship(
+        back_populates="context_windows",
         lazy="selectin",
     )
 
     def __repr__(self) -> str:
         return (
-            f"<ReasoningTrace step={self.step_order} "
-            f"decision={self.decision_id}>"
+            f"<ContextWindow agent={self.agent_id} "
+            f"tokens={self.token_count}>"
         )
 
 
 # --------------------------------------------------------------------------- #
-# Constitutional Violation
+# MemoryAssociation
 # --------------------------------------------------------------------------- #
-class ConstitutionalViolation(
-    Base,
-    UUIDMixin,
-    TimestampMixin,
-    SerialisationMixin,
-):
-    __tablename__ = "constitutional_violation"
+class MemoryAssociation(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
+    __tablename__ = "memory_association"
 
-    decision_id: Mapped[str] = mapped_column(
+    source_memory_id: Mapped[str] = mapped_column(
         String,
-        ForeignKey("decision_log.id", ondelete="CASCADE"),
+        ForeignKey("memory_snapshot.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
 
-    rule_name: Mapped[str] = mapped_column(
-        String(200),
+    target_memory_id: Mapped[str] = mapped_column(
+        String,
+        ForeignKey("memory_snapshot.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    association_type: Mapped[AssociationType] = mapped_column(
+        nullable=False,
+        index=True,
+    )
+
+    weight: Mapped[float] = mapped_column(
+        Float,
+        default=1.0,
         nullable=False,
     )
 
@@ -280,96 +292,67 @@ class ConstitutionalViolation(
         nullable=True,
     )
 
-    severity: Mapped[ViolationSeverity] = mapped_column(
-        default=ViolationSeverity.MEDIUM,
-        nullable=False,
-    )
-
-    resolved: Mapped[bool] = mapped_column(
-        Boolean,
-        default=False,
-        nullable=False,
-    )
-
-    resolved_by_agent_id: Mapped[Optional[str]] = mapped_column(
-        String,
-        ForeignKey("agent.id", ondelete="SET NULL"),
-        nullable=True,
-    )
-
-    resolution_note: Mapped[Optional[str]] = mapped_column(
-        Text,
-        nullable=True,
-    )
-
-    # ------------------------------------------------------------------ #
     # Relationships
-    # ------------------------------------------------------------------ #
-    decision: Mapped["DecisionLog"] = relationship(
-        back_populates="violations",
+    source_memory: Mapped["MemorySnapshot"] = relationship(
+        foreign_keys=[source_memory_id],
+        back_populates="outgoing_associations",
+        lazy="selectin",
+    )
+
+    target_memory: Mapped["MemorySnapshot"] = relationship(
+        foreign_keys=[target_memory_id],
+        back_populates="incoming_associations",
         lazy="selectin",
     )
 
     def __repr__(self) -> str:
         return (
-            f"<ConstitutionalViolation "
-            f"{self.rule_name} [{self.severity.value}]>"
+            f"<MemoryAssociation "
+            f"{self.source_memory_id} "
+            f"--[{self.association_type.value}]--> "
+            f"{self.target_memory_id}>"
         )
 
 
 # --------------------------------------------------------------------------- #
-# Approval Checkpoint
+# MemoryAccessLog
 # --------------------------------------------------------------------------- #
-class ApprovalCheckpoint(
-    Base,
-    UUIDMixin,
-    TimestampMixin,
-    SerialisationMixin,
-):
-    __tablename__ = "approval_checkpoint"
+class MemoryAccessLog(Base, UUIDMixin, TimestampMixin, SerialisationMixin):
+    __tablename__ = "memory_access_log"
 
-    decision_id: Mapped[str] = mapped_column(
+    memory_id: Mapped[str] = mapped_column(
         String,
-        ForeignKey("decision_log.id", ondelete="CASCADE"),
+        ForeignKey("memory_snapshot.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )
 
-    approver_id: Mapped[Optional[str]] = mapped_column(
+    accessed_by_agent_id: Mapped[Optional[str]] = mapped_column(
         String,
-        ForeignKey("user.id", ondelete="SET NULL"),
+        ForeignKey("agent.id", ondelete="SET NULL"),
         nullable=True,
-    )
-
-    status: Mapped[ApprovalStatus] = mapped_column(
-        default=ApprovalStatus.PENDING,
-        nullable=False,
         index=True,
     )
 
-    requested_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        default=lambda: datetime.now(timezone.utc),
-        nullable=False,
-    )
-
-    responded_at: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True),
+    access_reason: Mapped[Optional[str]] = mapped_column(
+        String(200),
         nullable=True,
     )
 
-    comments: Mapped[Optional[str]] = mapped_column(
-        Text,
+    context_snapshot: Mapped[Optional[dict]] = mapped_column(
+        JSONB,
         nullable=True,
     )
 
-    # ------------------------------------------------------------------ #
     # Relationships
-    # ------------------------------------------------------------------ #
-    decision: Mapped["DecisionLog"] = relationship(
-        back_populates="approval_checkpoints",
+    memory: Mapped["MemorySnapshot"] = relationship(
+        back_populates="access_logs",
         lazy="selectin",
     )
 
     def __repr__(self) -> str:
-        return f"<ApprovalCheckpoint {self.id} [{self.status.value}]>"
+        return (
+            f"<MemoryAccessLog "
+            f"memory={self.memory_id} "
+            f"agent={self.accessed_by_agent_id}>"
+    )
