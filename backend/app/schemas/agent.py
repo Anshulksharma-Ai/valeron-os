@@ -1,5 +1,5 @@
 """
-VALERON OS — Pydantic Schemas: User, Role, Permission & Authentication
+VALERON OS — Pydantic Schemas: Agent, Capability & Execution Log
 Phase 4: Backend + AI Orchestration Systems
 
 Founder: Anshul Kumar Sharma
@@ -7,78 +7,96 @@ Brand: Valeron Group
 Instagram: @anshulksharma.lux
 Email: valerongroupindia@gmail.com
 
-Enterprise RBAC schemas for FastAPI/OpenAPI documentation.
+Enterprise agent schemas for FastAPI, dashboards, and realtime WebSocket payloads.
 """
 
 from datetime import datetime
 from typing import List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, Field
+
+from app.models.agent import (
+    AgentRole,
+    AgentStatus,
+    ExecutionStatus,
+)
 
 
 # --------------------------------------------------------------------------- #
-# Permission Schemas
+# Capability Schemas
 # --------------------------------------------------------------------------- #
-class PermissionBase(BaseModel):
-    codename: str = Field(
+class AgentCapabilityBase(BaseModel):
+    name: str = Field(
         ...,
-        max_length=120,
-        description="Permission codename e.g. task.read",
+        max_length=150,
     )
-    description: Optional[str] = Field(
-        default=None,
-        max_length=500,
+
+    description: Optional[str] = None
+
+    proficiency_score: float = Field(
+        default=0.0,
+        ge=0,
+        le=100.0,
     )
 
 
-class PermissionCreate(PermissionBase):
-    """Schema for creating a permission."""
+class AgentCapabilityCreate(AgentCapabilityBase):
+    """Capability registration schema."""
     pass
 
 
-class PermissionUpdate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    codename: Optional[str] = Field(
-        default=None,
-        max_length=120,
-    )
-    description: Optional[str] = Field(
-        default=None,
-        max_length=500,
-    )
-
-
-class PermissionResponse(PermissionBase):
+class AgentCapabilityResponse(AgentCapabilityBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    agent_id: UUID
+
     created_at: datetime
     updated_at: datetime
 
 
 # --------------------------------------------------------------------------- #
-# Role Schemas
+# Execution Log Schemas
 # --------------------------------------------------------------------------- #
-class RoleBase(BaseModel):
+class AgentExecutionLogResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    agent_id: UUID
+
+    action: str
+    status: ExecutionStatus
+
+    duration_ms: float
+    details: Optional[str] = None
+
+    task_id: Optional[UUID] = None
+
+    created_at: datetime
+
+
+# --------------------------------------------------------------------------- #
+# Agent Base Schemas
+# --------------------------------------------------------------------------- #
+class AgentBase(BaseModel):
     name: str = Field(
         ...,
         max_length=100,
-        description="Unique role name",
-    )
-    description: Optional[str] = Field(
-        default=None,
-        max_length=500,
+        description="Unique agent identifier name",
     )
 
-
-class RoleCreate(RoleBase):
-    """Schema for creating a role."""
-    pass
+    role: AgentRole
 
 
-class RoleUpdate(BaseModel):
+class AgentCreate(AgentBase):
+    capabilities: Optional[List[AgentCapabilityCreate]] = Field(
+        default_factory=list,
+        description="Initial capabilities to register",
+    )
+
+
+class AgentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: Optional[str] = Field(
@@ -86,145 +104,131 @@ class RoleUpdate(BaseModel):
         max_length=100,
     )
 
-    description: Optional[str] = Field(
+    status: Optional[AgentStatus] = None
+
+    current_load: Optional[float] = Field(
         default=None,
-        max_length=500,
+        ge=0,
+        le=100,
     )
 
+    constitution_score: Optional[float] = Field(
+        default=None,
+        ge=0,
+        le=100,
+    )
 
-class RoleResponse(RoleBase):
+    avg_response_time_ms: Optional[float] = None
+    active_connections: Optional[int] = None
+
+    delegated_tasks: Optional[int] = None
+    completed_tasks: Optional[int] = None
+    failed_tasks: Optional[int] = None
+
+
+# --------------------------------------------------------------------------- #
+# Agent Response Schemas
+# --------------------------------------------------------------------------- #
+class AgentResponse(AgentBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+
+    status: AgentStatus
+
+    current_load: float
+    active_connections: int
+    avg_response_time_ms: float
+
+    delegated_tasks: int
+    completed_tasks: int
+    failed_tasks: int
+
+    constitution_score: float
+
+    last_active_at: Optional[datetime] = None
+
     created_at: datetime
     updated_at: datetime
 
-    permissions: List["PermissionResponse"] = Field(
+    capabilities: List[AgentCapabilityResponse] = Field(
         default_factory=list,
     )
 
+    execution_logs: List[AgentExecutionLogResponse] = Field(
+        default_factory=list,
+        description="Recent execution logs (truncated in high-volume responses)",
+    )
+
+
+class AgentPublicResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+
+    role: AgentRole
+    status: AgentStatus
+
+
+class AgentHealthResponse(BaseModel):
+    """Lightweight health snapshot for dashboards."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+
+    role: AgentRole
+    status: AgentStatus
+
+    current_load: float
+    avg_response_time_ms: float
+
+    constitution_score: float
+    active_connections: int
+
+    last_active_at: Optional[datetime] = None
+
+
+class AgentMetricsResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    agent_id: UUID
+
+    delegated_tasks: int
+    completed_tasks: int
+    failed_tasks: int
+
+    current_load: float
+    avg_response_time_ms: float
+
+    constitution_score: float
+    active_connections: int
+
 
 # --------------------------------------------------------------------------- #
-# User Schemas
+# Realtime / WebSocket Payload Schemas
 # --------------------------------------------------------------------------- #
-class UserBase(BaseModel):
-    email: EmailStr = Field(
-        ...,
-        description="Enterprise user email",
-    )
+class AgentRealtimeStatusPayload(BaseModel):
+    """High-frequency realtime WebSocket payload."""
 
-    full_name: Optional[str] = Field(
-        default=None,
-        max_length=150,
-    )
-
-    is_active: bool = Field(default=True)
-    is_superuser: bool = Field(default=False)
-
-
-class UserCreate(UserBase):
-    password: str = Field(
-        ...,
-        min_length=8,
-        max_length=128,
-        description="Minimum 8 characters",
-    )
-
-
-class UserUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    email: Optional[EmailStr] = None
-
-    full_name: Optional[str] = Field(
-        default=None,
-        max_length=150,
-    )
-
-    password: Optional[str] = Field(
-        default=None,
-        min_length=8,
-        max_length=128,
-    )
-
-    is_active: Optional[bool] = None
-    is_superuser: Optional[bool] = None
-
-
-class UserResponse(UserBase):
-    model_config = ConfigDict(from_attributes=True)
-
     id: UUID
-    created_at: datetime
-    updated_at: datetime
-    last_login: Optional[datetime] = None
+    name: str
 
-    roles: List[RoleResponse] = Field(
-        default_factory=list,
-    )
+    status: AgentStatus
 
+    current_load: float
+    active_connections: int
 
-class UserPublic(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
+    last_active_at: Optional[datetime] = None
 
-    id: UUID
-    email: EmailStr
-    full_name: Optional[str] = None
-
-    is_active: bool
-    is_superuser: bool
-
-
-class UserAdmin(UserResponse):
-    """Extended admin-facing user schema."""
-    pass
+    timestamp: datetime
 
 
 # --------------------------------------------------------------------------- #
-# Authentication Schemas
+# Schema Rebuild Safety
 # --------------------------------------------------------------------------- #
-class LoginRequest(BaseModel):
-    email: EmailStr
-
-    password: str = Field(
-        ...,
-        min_length=1,
-    )
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    refresh_token: str
-    token_type: str = "bearer"
-
-
-class TokenRefreshRequest(BaseModel):
-    refresh_token: str
-
-
-class TokenPayload(BaseModel):
-    sub: str
-    type: str
-    role: Optional[str] = None
-    exp: Optional[int] = None
-
-
-class PasswordChangeRequest(BaseModel):
-    current_password: str
-
-    new_password: str = Field(
-        ...,
-        min_length=8,
-        max_length=128,
-    )
-
-
-class PasswordResetRequest(BaseModel):
-    email: EmailStr
-    reset_token: Optional[str] = None
-
-
-# --------------------------------------------------------------------------- #
-# Schema Rebuilds
-# --------------------------------------------------------------------------- #
-RoleResponse.model_rebuild()
+AgentResponse.model_rebuild()
