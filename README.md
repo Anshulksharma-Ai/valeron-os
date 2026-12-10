@@ -16,7 +16,9 @@ Designed for the AI Agent Olympics Hackathon — Milan AI Week 2026, the platfor
 
 ## Anshul Kumar Sharma
 
-Brand: Valeron Group 
+Brand: [Valeron Group — official website](https://www.valerongroup.in/)
+
+Founder profile: [Anshul Kumar Sharma](https://www.valerongroup.in/anshul-kumar-sharma)
 
 Instagram: @anshulksharma.lux
 
